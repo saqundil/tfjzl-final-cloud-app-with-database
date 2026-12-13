@@ -1,4 +1,3 @@
-
 from django.utils.timezone import now
 from django.db import models
 from django.conf import settings
@@ -132,24 +131,24 @@ class Question(models.Model):
         on_delete=models.CASCADE
     )
 
-    content = models.CharField(max_length=200)
+    question_text = models.CharField(max_length=200)
 
     grade = models.IntegerField(default=50)
 
     def __str__(self):
-        return "Question: " + self.content
+        return "Question: " + self.question_text
 
     def is_get_score(self, selected_ids):
-
-        correct_ids = set(
-            self.choice_set.filter(
-                is_correct=True
-            ).values_list('id', flat=True)
-        )
-
-        selected_ids = set(selected_ids)
-
-        return correct_ids == selected_ids
+        all_answers = self.choice_set.filter(is_correct=True).count()
+        selected_correct = self.choice_set.filter(
+            is_correct=True,
+            id__in=selected_ids
+        ).count()
+        selected_wrong = self.choice_set.filter(
+            is_correct=False,
+            id__in=selected_ids
+        ).count()
+        return all_answers == selected_correct and selected_wrong == 0
 
 
 # Choice model
@@ -160,12 +159,12 @@ class Choice(models.Model):
         on_delete=models.CASCADE
     )
 
-    content = models.CharField(max_length=200)
+    choice_text = models.CharField(max_length=200)
 
     is_correct = models.BooleanField(default=False)
 
     def __str__(self):
-        return self.content
+        return self.choice_text
 
 
 # Submission model
@@ -177,3 +176,10 @@ class Submission(models.Model):
     )
 
     choices = models.ManyToManyField(Choice)
+
+    def __str__(self):
+        return (
+            "Submission #" + str(self.id)
+            + " by " + self.enrollment.user.username
+            + " for " + self.enrollment.course.name
+        )
