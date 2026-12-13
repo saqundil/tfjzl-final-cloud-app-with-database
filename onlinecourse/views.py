@@ -23,10 +23,16 @@ def submit(request, course_id):
 
     course = get_object_or_404(Course, pk=course_id)
 
+    user = request.user
+
     enrollment = get_object_or_404(
         Enrollment,
-        user=request.user,
+        user=user,
         course=course
+    )
+
+    submission = Submission.objects.create(
+        enrollment=enrollment
     )
 
     choices = extract_answers(request)
@@ -34,10 +40,6 @@ def submit(request, course_id):
     valid_choices = Choice.objects.filter(
         id__in=choices,
         question__course=course
-    )
-
-    submission = Submission.objects.create(
-        enrollment=enrollment
     )
 
     submission.choices.set(valid_choices)
@@ -160,13 +162,12 @@ def check_if_enrolled(user, course):
         ).count()
 
         if num_results > 0:
-
             is_enrolled = True
 
     return is_enrolled
 
 
-# Course list
+# Course list view
 class CourseListView(generic.ListView):
 
     template_name = 'onlinecourse/course_list_bootstrap.html'
@@ -193,7 +194,7 @@ class CourseListView(generic.ListView):
         return courses
 
 
-# Course details
+# Course detail view
 class CourseDetailView(generic.DetailView):
 
     model = Course
@@ -253,6 +254,11 @@ def show_exam_result(request, course_id, submission_id):
 
     choices = submission.choices.all()
 
+    # Get selected choice IDs
+    selected_ids = list(
+        choices.values_list('id', flat=True)
+    )
+
     total_score = 0
 
     total_possible_score = 0
@@ -263,12 +269,12 @@ def show_exam_result(request, course_id, submission_id):
 
     for question in questions:
 
-        # Get selected choice IDs for this question
+        # Get selected choices for this question
         selected_choices = choices.filter(
             question=question
         )
 
-        selected_ids = list(
+        selected_question_ids = list(
             selected_choices.values_list(
                 'id',
                 flat=True
@@ -280,12 +286,12 @@ def show_exam_result(request, course_id, submission_id):
             is_correct=True
         )
 
-        # Check answer correctness using model method
+        # Check whether the answer is correct
         is_correct = question.is_get_score(
-            selected_ids
+            selected_question_ids
         )
 
-        # Calculate question grade
+        # Calculate score
         earned_grade = 0
 
         if is_correct:
@@ -321,13 +327,14 @@ def show_exam_result(request, course_id, submission_id):
             total_score / total_possible_score
         ) * 100
 
-    # Passing threshold: 50%
+    # Determine pass or fail
     is_passed = (
         percentage >= 50
         if total_possible_score > 0
         else False
     )
 
+    # Result context
     context = {
 
         'course': course,
@@ -345,6 +352,8 @@ def show_exam_result(request, course_id, submission_id):
         'is_passed': is_passed,
 
         'choices': choices,
+
+        'selected_ids': selected_ids,
 
         'question_results': question_results,
 
